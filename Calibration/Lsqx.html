@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lsq</title>
+<meta name="claude:search" content="Study notes on solving for the camera calibration matrix and the homography with least squares. It walks from the equation A p = 0 through the length-one constraint, Lagrange multipliers, eigenvectors of AᵀA, power iteration, the QR algorithm and the singular value decomposition (SVD), with small worked number examples, five animated visual proofs you can play and scrub, practice questions and Python code. A single-column reading page in plain English, black text on a skin-tone background.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{ /* layout: one reading column of numbered sections; equations in mono blocks, an animated visual proof per idea, checks in tinted boxes. One theme by choice: skin-tone paper, black text, blue and brown marks */
+  color-scheme:light;
+  --paper:#f0d5b8; --panel:#f8e7d3; --ink:#000000; --muted:#4a3a2c; --line:#c9a784;
+  --d1:#0b4fa8; --d2:#7a3410; --d3:#0a6b4f; --tint:#e8c9a6;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 var(--sans)}
+main{max-width:780px;margin:0 auto;padding:28px 16px 56px;display:flex;flex-direction:column;gap:18px}
+h1{font-size:28px;font-weight:600;margin:0;text-wrap:balance;line-height:1.25}
+h2{font-size:20px;font-weight:600;margin:0 0 4px;text-wrap:balance}
+h3{font-size:16px;font-weight:600;margin:10px 0 0}
+p{margin:0} section{display:flex;flex-direction:column;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+pre{margin:0;font:14px/1.55 var(--mono);background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow-x:auto;font-variant-numeric:tabular-nums}
+code{font-family:var(--mono);font-size:.92em}
+.tw{overflow-x:auto} table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;color:var(--muted);font-weight:500;padding:5px 12px 5px 0;white-space:nowrap}
+td{padding:6px 12px 6px 0;border-top:1px solid var(--line);vertical-align:top}
+td.n,th.n{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.why{color:var(--muted)} .why b{color:var(--ink);font-weight:600}
+.check{background:var(--tint);border-left:4px solid var(--d1);padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+.check pre{background:var(--panel)}
+figure{margin:0;display:flex;flex-direction:column;gap:6px} figure svg{width:100%;height:auto;display:block;max-width:640px;margin:0 auto}
+figcaption{color:var(--muted);font-size:14px;text-align:center}
+svg text{font-family:var(--sans);font-size:13px;fill:var(--ink)} svg .m{fill:var(--muted)}
+.demo{border:2px solid var(--ink);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--paper)}
+.demo .dt{font-weight:600} .demo canvas{display:block;width:100%;max-width:440px;aspect-ratio:1/1;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px} @media (max-width:560px){.pair{grid-template-columns:minmax(0,1fr)}}
+.pair figure{gap:4px} .ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap} .ctl input[type=range]{flex:1;min-width:140px;accent-color:var(--d1)}
+.btn{font:inherit;color:var(--ink);background:var(--panel);border:1.5px solid var(--ink);border-radius:7px;padding:4px 12px;cursor:pointer} .btn:hover{background:var(--tint)}
+.read{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px} .read div{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.read span{display:block;font-size:13px;color:var(--muted)} .read b{font-family:var(--mono);font-weight:600;font-variant-numeric:tabular-nums}
+.say{min-height:3.2em;font-weight:500} .key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--muted)}
+.sw{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin-right:6px} .sw.dash{border-top-style:dashed;border-top-width:2px}
+.bar{height:14px;background:var(--panel);border:1px solid var(--line);border-radius:7px;overflow:hidden} .bar i{display:block;height:100%}
+.lede{color:var(--muted);max-width:65ch} ol,ul{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px}
+details{border:1px solid var(--line);border-radius:8px;padding:8px 12px} summary{cursor:pointer;font-weight:500}
+details>*+*{margin-top:8px} :focus-visible{outline:2px solid var(--d1);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<header style="display:flex;flex-direction:column;gap:8px">
+  <h1>Solving for Camera Calibration Matrix</h1>
+  <p class="lede">Camera calibration and homography both end in the same equation, A p = 0. These notes follow one road from that equation to the answer: least squares with a constraint, eigenvectors of AᵀA, how eigenvectors are computed, and why the final tool is the SVD. Every step has its reason next to it, the small examples can be checked by hand, and five animated visual proofs let you watch the main ideas happen. Press Play or drag the slider under each one.</p>
+</header>
+
+<section>
+  <h2>1. Where A p = 0 comes from</h2>
+  <p>A camera turns a 3D point (X, Y, Z) into an image point (u, v). The camera matrix P is the 3×4 table of numbers that does this:</p>
+<pre>[ a ]       [ X ]
+[ b ] = P · [ Y ]          u = a / c        v = b / c
+[ c ]       [ Z ]
+            [ 1 ]</pre>
+  <p>The division by c is what makes far things look small. Write the three rows of P as p₁, p₂, p₃ and the point as 𝐗 = (X, Y, Z, 1). Then u = (p₁·𝐗)/(p₃·𝐗). Multiply both sides by the bottom part and move everything to one side:</p>
+<pre>p₁·𝐗 − u (p₃·𝐗) = 0
+p₂·𝐗 − v (p₃·𝐗) = 0</pre>
+  <p>Now the 12 unknown numbers of P appear with no division. Each matched point gives two rows:</p>
+<pre>[ X Y Z 1   0 0 0 0   −uX −uY −uZ −u ] · p = 0
+[ 0 0 0 0   X Y Z 1   −vX −vY −vZ −v ] · p = 0
+
+p = the 12 numbers of P, written as one column</pre>
+  <p>Stack the rows from n points and you get one matrix A with 2n rows and 12 columns, and the equation <b>A p = 0</b>. Everything in A is known. The unknown is p.</p>
+  <figure>
+    <svg viewBox="0 0 640 220" role="img" aria-label="Known 3D points go through the camera matrix P and land as points in the image">
+      <rect x="20" y="30" width="200" height="160" rx="8" fill="none" stroke="var(--line)" stroke-width="1.5"/>
+      <text x="120" y="22" text-anchor="middle" class="m">known 3D points (X, Y, Z)</text>
+      <g fill="var(--d1)"><circle cx="60" cy="70" r="5"/><circle cx="110" cy="55" r="5"/><circle cx="170" cy="80" r="5"/><circle cx="75" cy="130" r="5"/><circle cx="135" cy="150" r="5"/><circle cx="185" cy="135" r="5"/></g>
+      <line x1="235" y1="110" x2="395" y2="110" stroke="var(--ink)" stroke-width="2"/>
+      <polygon points="395,104 409,110 395,116" fill="var(--ink)"/>
+      <rect x="282" y="78" width="72" height="26" rx="6" fill="var(--tint)" stroke="var(--d1)"/>
+      <text x="318" y="96" text-anchor="middle" style="font-weight:600">P (3×4)</text>
+      <text x="318" y="134" text-anchor="middle" class="m">unknown</text>
+      <rect x="425" y="50" width="195" height="120" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+      <text x="522" y="42" text-anchor="middle" class="m">measured image points (u, v)</text>
+      <g fill="var(--d2)"><circle cx="460" cy="80" r="5"/><circle cx="505" cy="70" r="5"/><circle cx="575" cy="88" r="5"/><circle cx="472" cy="130" r="5"/><circle cx="530" cy="148" r="5"/><circle cx="590" cy="134" r="5"/></g>
+      <text x="320" y="206" text-anchor="middle" class="m">each matched pair gives two rows of A</text>
+    </svg>
+    <figcaption>Figure 1. Calibration: we know where points are in the world and where they landed in the image, and we want the matrix in between.</figcaption>
+  </figure>
+  <div class="tw"><table>
+    <thead><tr><th></th><th>Camera matrix P</th><th>Homography H</th></tr></thead>
+    <tbody>
+      <tr><td>Maps</td><td>3D point → image point</td><td>point on a flat surface → image point</td></tr>
+      <tr><td>Size</td><td class="n">3×4, 12 numbers</td><td class="n">3×3, 9 numbers</td></tr>
+      <tr><td>Really unknown</td><td class="n">11</td><td class="n">8</td></tr>
+      <tr><td>A has</td><td class="n">2n rows, 12 columns</td><td class="n">2n rows, 9 columns</td></tr>
+      <tr><td>Points needed</td><td>6 or more, not all on one flat surface</td><td>4 or more, no 3 on one line</td></tr>
+    </tbody>
+  </table></div>
+  <p class="why"><b>Why "really unknown" is one less:</b> multiplying all of P by the same number changes nothing, because it cancels in a/c and b/c. So the size of p carries no information. From here on, everything said about p for the camera is equally true for h, the 9 numbers of a homography.</p>
+</section>
+
+<section>
+  <h2>2. Why we cannot simply solve it</h2>
+  <ul>
+    <li><b>p = 0 always solves A p = 0</b>, and it is useless. We need to rule it out.</li>
+    <li><b>An inverse does not help.</b> A is not square (2n rows, 12 columns), so it has no inverse. And even for a square A with an inverse, the only solution of A p = 0 would be p = 0 again.</li>
+    <li><b>Measured points are never exact.</b> With more than the minimum number of points, no p (other than zero) makes A p exactly zero.</li>
+  </ul>
+  <p>So we change the question to one that always has a good answer. Fix the length of p at 1 (allowed, because the size of p carries no information), and ask for the p that makes A p as small as possible:</p>
+<pre>minimise   (length of A p)²
+subject to (length of p)² = 1</pre>
+  <p>This is a least squares problem with a constraint.</p>
+</section>
+
+<section>
+  <h2>3. The constraint turns it into an eigenvector problem</h2>
+  <h3>Write both parts with dot products</h3>
+<pre>cost:        f(p) = (A p)·(A p) = pᵀ AᵀA p
+constraint:  g(p) = pᵀp − 1 = 0</pre>
+  <p class="why"><b>Why:</b> the squared length of a vector is its dot product with itself, and (A p)ᵀ = pᵀAᵀ. This is where AᵀA first appears.</p>
+  <h3>The Lagrange rule</h3>
+  <p>At the best point on the constraint, the slope of the cost and the slope of the constraint lie on one line:</p>
+<pre>∇f = λ ∇g</pre>
+  <p class="why"><b>Why:</b> think of the cost as a hill and the constraint as a fence you must walk along. If the uphill arrow ∇f has any part along the fence, one step along the fence takes you lower, so you are not at the lowest point yet. At the lowest point ∇f has no part along the fence. It points straight across it, and so does ∇g. Two arrows straight across the same fence lie on one line.</p>
+  <div class="demo">
+    <p class="dt">Visual proof 1. The best point is where the two arrows line up</p>
+    <canvas id="cvL" aria-label="Cost contours, the unit circle, and the slope arrows at a point that moves around the circle"></canvas>
+    <div class="ctl"><button class="btn" id="bL" type="button">▶ Play</button><input type="range" id="sL" min="0" max="360" step="0.5" value="20" aria-label="Position of the point on the circle"><output id="oL"></output></div>
+    <div class="read"><div><span>Cost here</span><b id="rL1"></b></div><div><span>Slope along the circle</span><b id="rL2"></b></div></div>
+    <p class="say" id="mL"></p>
+    <div class="key"><span><span class="sw" style="border-color:var(--d1)"></span>slope of the cost, ∇f</span><span><span class="sw" style="border-color:var(--d3)"></span>slope of the constraint, ∇g</span><span><span class="sw" style="border-color:var(--d2)"></span>part of ∇f along the circle</span><span><span class="sw dash" style="border-color:var(--d1)"></span>contour through the point</span></div>
+    <p class="why">Cost pᵀ(AᵀA)p for A = [3 0; 4 5]. The black circle is "length of p = 1". While the dashed contour crosses the circle, the brown arrow is not zero and you can still slide lower. It vanishes only where the contour just touches the circle: at cost 5 (lowest) and cost 45 (highest).</p>
+  </div>
+  <h3>Apply the rule</h3>
+<pre>∇f = 2 AᵀA p        (slope of pᵀMp is 2Mp when M is symmetric)
+∇g = 2 p
+
+2 AᵀA p = λ · 2 p
+
+AᵀA p = λ p</pre>
+  <p>So the answer must be an <b>eigenvector of AᵀA</b>: a direction that AᵀA only stretches and does not turn.</p>
+  <h3>Which eigenvector</h3>
+  <p>AᵀA has several eigenvectors, and the rule accepts all of them (it finds highest points too). Put one into the cost:</p>
+<pre>f(p) = pᵀ(AᵀA p) = pᵀ(λ p) = λ (pᵀp) = λ</pre>
+  <p>The cost at an eigenvector equals its eigenvalue. So we take the eigenvector with the <b>smallest eigenvalue</b>.</p>
+  <div class="check">
+    <p><b>Check by hand, A = [3 0; 4 5].</b></p>
+<pre>AᵀA = [ 25  20 ]      eigenvalue 45, eigenvector (1,  1)/√2
+      [ 20  25 ]      eigenvalue  5, eigenvector (1, −1)/√2</pre>
+    <div class="tw"><table>
+      <thead><tr><th>p (length 1)</th><th>A p</th><th>(length of A p)²</th></tr></thead>
+      <tbody>
+        <tr><td class="n">(1, 0)</td><td class="n">(3, 4)</td><td class="n">25</td></tr>
+        <tr><td class="n">(0, 1)</td><td class="n">(0, 5)</td><td class="n">25</td></tr>
+        <tr><td class="n">(1, 1)/√2</td><td class="n">(3, 9)/√2</td><td class="n">45, the largest</td></tr>
+        <tr><td class="n">(1, −1)/√2</td><td class="n">(3, −1)/√2</td><td class="n">5, the smallest</td></tr>
+      </tbody>
+    </table></div>
+    <p>The smallest value, 5, is the smallest eigenvalue, and it happens at its eigenvector.</p>
+  </div>
+</section>
+
+<section>
+  <h2>4. Finding eigenvectors: power iteration</h2>
+  <p>Take any starting vector x and multiply it by a matrix M again and again. It turns toward the eigenvector with the largest eigenvalue.</p>
+<pre>x     = c₁ e₁ + c₂ e₂                     (any vector is a mix of eigenvectors)
+M x   = c₁ λ₁ e₁ + c₂ λ₂ e₂               (each part is scaled by its own λ)
+Mᵏ x  = λ₁ᵏ [ c₁ e₁ + c₂ (λ₂/λ₁)ᵏ e₂ ]    (after k multiplications)</pre>
+  <p class="why"><b>Why it works:</b> c₁ and c₂ are plain numbers (how much of x lies along each eigenvector). If λ₁ is the larger one, λ₂/λ₁ is below 1, and raising it to a high power sends it to 0. Only the e₁ part is left. After each multiplication the vector is rescaled to length 1, because only its direction matters.</p>
+  <p>The eigenvalue comes with it: once x points along e₁, the stretch is λ₁ = x·(M x).</p>
+  <div class="demo">
+    <p class="dt">Visual proof 2. Repeated multiplication drains the weaker part</p>
+    <canvas id="cvP" aria-label="A unit vector turning toward the eigenvector line as it is multiplied again and again"></canvas>
+    <div class="ctl"><button class="btn" id="bP" type="button">▶ Play</button><input type="range" id="sP" min="0" max="8" step="0.05" value="2" aria-label="Number of multiplications"><output id="oP"></output></div>
+    <div><span class="key">share of the vector along e₁ (blue) and e₂ (brown)</span><div class="bar" style="display:flex"><i id="barP1" style="background:var(--d1)"></i><i id="barP2" style="background:var(--d2)"></i></div></div>
+    <div class="read"><div><span>Vector x (length 1)</span><b id="rP1"></b></div><div><span>Stretch x·(M x)</span><b id="rP2"></b></div></div>
+    <p class="why">M = [2 1; 1 3], start (1, 0). Each multiplication scales the blue share by 3.618 and the brown share by 1.382, so the brown share shrinks by 0.38 every step and the vector lands on the blue line. The stretch reading goes to 3.618.</p>
+  </div>
+  <div class="check">
+    <p><b>Check by hand, M = [2 1; 1 3]</b> (eigenvalues 3.618 and 1.382).</p>
+    <div class="tw"><table>
+      <thead><tr><th>Step</th><th>M × previous</th><th>Rescaled x</th><th>x·(M x)</th></tr></thead>
+      <tbody>
+        <tr><td class="n">1</td><td class="n">(2, 1)</td><td class="n">(0.894, 0.447)</td><td class="n">3.0</td></tr>
+        <tr><td class="n">2</td><td class="n">(5, 5)</td><td class="n">(0.707, 0.707)</td><td class="n">3.5</td></tr>
+        <tr><td class="n">3</td><td class="n">(15, 20)</td><td class="n">(0.600, 0.800)</td><td class="n">3.6</td></tr>
+        <tr><td class="n">4</td><td class="n">(50, 75)</td><td class="n">(0.555, 0.832)</td><td class="n">3.615</td></tr>
+        <tr><td>true</td><td></td><td class="n">(0.526, 0.851)</td><td class="n">3.618</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+  <p><b>The catch for our problem:</b> power iteration finds the eigenvector with the <i>largest</i> eigenvalue, and we need the one with the <i>smallest</i>. So we need a method that finds all of them.</p>
+</section>
+
+<section>
+  <h2>5. Finding all eigenvectors: the QR algorithm</h2>
+  <h3>QR decomposition</h3>
+  <p>Any matrix can be written as M = Q R. Q has perpendicular unit columns (a rotation). R is upper triangular: it is the recipe that says how each column of M is built from the columns of Q. Column 1 uses q₁ only, column 2 uses q₁ and q₂, and so on. Making Q means "make the columns of M perpendicular, one after another, removing from each its shadow on the earlier ones".</p>
+  <h3>The algorithm</h3>
+<pre>M₀ = M
+repeat:   factor  Mₖ = Qₖ Rₖ
+          swap    Mₖ₊₁ = Rₖ Qₖ</pre>
+  <h3>Why the eigenvalues are kept</h3>
+<pre>Rₖ = Qₖᵀ Mₖ      so      Mₖ₊₁ = Rₖ Qₖ = Qₖᵀ Mₖ Qₖ</pre>
+  <p class="why"><b>Why:</b> "turn, apply the matrix, turn back" is the same transformation seen from turned axes. Rotating a map does not change the land. The numbers inside the matrix change, but the eigenvalues do not, and the eigenvectors are the same arrows read in the new axes.</p>
+  <h3>Why it heads to the eigenvectors</h3>
+  <ul>
+    <li>The first column of Q is the first column of M rescaled, and that is M times the first axis. So each step multiplies the current first axis by M. That is power iteration, so it goes to e₁.</li>
+    <li>The second column is also multiplied by M each step, but QR removes its part along the first column every time. Its pull toward e₁ is thrown away, so it goes to the next strongest, e₂. And so on.</li>
+  </ul>
+  <div class="demo">
+    <p class="dt">Visual proof 3. The axes turn until the matrix stops leaking</p>
+    <canvas id="cvQ" aria-label="Two perpendicular axes turning toward the eigenvector lines, with arrows showing where the matrix sends each axis"></canvas>
+    <div class="ctl"><button class="btn" id="bQ" type="button">▶ Play</button><input type="range" id="sQ" min="0" max="8" step="0.05" value="1" aria-label="Number of QR steps"><output id="oQ"></output></div>
+    <div class="read"><div><span>Matrix seen from the current axes</span><b id="rQ1"></b></div><div><span>Leak (off-diagonal)</span><b id="rQ2"></b></div><div><span>Eigenvalues</span><b>3.618 and 1.382</b></div></div>
+    <p class="say" id="mQ"></p>
+    <div class="key"><span><span class="sw" style="border-color:var(--ink)"></span>current axes (columns of Q̂)</span><span><span class="sw" style="border-color:var(--d1)"></span>where M sends axis 1</span><span><span class="sw" style="border-color:var(--d2)"></span>where M sends axis 2</span><span><span class="sw dash" style="border-color:var(--muted)"></span>eigenvector lines</span></div>
+    <p class="why">M = [2 1; 1 3]. The ellipse (what M does to the unit circle) never changes: only the axes we look from turn. While a coloured arrow leans away from its black axis, that lean is the off-diagonal leak. When the axes reach the dashed lines, each coloured arrow lies on its own axis, the leak is 0, and the diagonal shows the eigenvalues.</p>
+  </div>
+  <h3>What you read off at the end (symmetric matrix)</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Object</th><th>Becomes</th></tr></thead>
+    <tbody>
+      <tr><td>Mₖ</td><td>diagonal, with the eigenvalues on it (largest first)</td></tr>
+      <tr><td>each step's Qₖ</td><td>the identity: no more turning is needed</td></tr>
+      <tr><td>the total turn Q̂ = Q₀Q₁Q₂…</td><td>its columns are the eigenvectors</td></tr>
+    </tbody>
+  </table></div>
+  <p>AᵀA is always symmetric, so its eigenvectors are perpendicular and this works fully. The <b>last column of Q̂</b> belongs to the smallest eigenvalue, and that is our p.</p>
+  <div class="check">
+    <p><b>Check by hand, M = [2 1; 1 3].</b></p>
+    <div class="tw"><table>
+      <thead><tr><th>Step</th><th>Mₖ</th><th>This step's turn</th><th>Total turn</th></tr></thead>
+      <tbody>
+        <tr><td class="n">1</td><td class="n">[3 1; 1 2]</td><td class="n">26.6°</td><td class="n">26.6°</td></tr>
+        <tr><td class="n">2</td><td class="n">[3.5 0.5; 0.5 1.5]</td><td class="n">18.4°</td><td class="n">45.0°</td></tr>
+        <tr><td class="n">3</td><td class="n">[3.6 0.2; 0.2 1.4]</td><td class="n">8.1°</td><td class="n">53.1°</td></tr>
+        <tr><td class="n">8</td><td class="n">[3.618 0.002; 0.002 1.382]</td><td class="n">about 0°</td><td class="n">58.2°</td></tr>
+      </tbody>
+    </table></div>
+    <p>The off-diagonal number shrinks by about 1.382/3.618 ≈ 0.38 per step. The total turn settles at 58.3°, the direction of e₁ = (0.526, 0.851).</p>
+  </div>
+  <p class="why"><b>If the matrix is not symmetric:</b> the eigenvalues still appear on the diagonal, but Mₖ only becomes upper triangular, and only the first column of Q̂ is an eigenvector. We never meet this case here, because AᵀA is symmetric.</p>
+</section>
+
+<section>
+  <h2>6. Why not build AᵀA: use the SVD</h2>
+  <p>Everything above is correct, but forming AᵀA on a computer loses accuracy. It squares the numbers. If A stretches its weakest direction by 0.000001 (10⁻⁶), then AᵀA holds 10⁻¹² for that direction, next to numbers near 1. A computer keeps about 16 digits, so only about 4 good digits are left for the very value we care about, the smallest one.</p>
+  <p>The SVD gives the same eigenvectors while working on A itself, so nothing is squared. The next section shows that the SVD is the same idea as sections 3 to 5, arranged differently.</p>
+</section>
+
+<section>
+  <h2>7. Building the SVD</h2>
+  <h3>Step 1. Look for inputs that stay perpendicular</h3>
+  <p>We want perpendicular unit vectors v₁, v₂, … whose outputs A v₁, A v₂, … are also perpendicular:</p>
+<pre>(A vᵢ)·(A vⱼ) = vᵢᵀ (AᵀA) vⱼ = 0      for i ≠ j</pre>
+  <p class="why"><b>Why this test:</b> a pure stretch keeps exactly one set of perpendicular directions perpendicular, its own stretch directions. So this test finds the stretch directions hidden inside A.</p>
+  <h3>Step 2. That forces eigenvectors of AᵀA</h3>
+  <p>The formula says (AᵀA)vⱼ must be perpendicular to every other v. The only direction perpendicular to all the others is vⱼ's own line. So (AᵀA)vⱼ = λⱼvⱼ: every v is an eigenvector of AᵀA. Such a set always exists, because AᵀA is symmetric.</p>
+  <div class="demo">
+    <p class="dt">Visual proof 4. Only one perpendicular pair stays perpendicular</p>
+    <div class="pair">
+      <figure><canvas id="cvT1" aria-label="A perpendicular pair of input vectors on the unit circle"></canvas><figcaption>inputs x and y, always at 90°</figcaption></figure>
+      <figure><canvas id="cvT2" aria-label="The outputs A x and A y on the ellipse"></canvas><figcaption>outputs A x and A y</figcaption></figure>
+    </div>
+    <div class="ctl"><button class="btn" id="bT" type="button">▶ Play</button><input type="range" id="sT" min="0" max="180" step="0.5" value="15" aria-label="Direction of the input pair"><output id="oT"></output></div>
+    <div class="read"><div><span>Angle between the outputs</span><b id="rT1"></b></div><div><span>xᵀ(AᵀA)y</span><b id="rT2"></b></div></div>
+    <p class="say" id="mT"></p>
+    <p class="why">A = [3 0; 4 5]. Turn the input pair. The outputs are usually squeezed away from 90°. They are at exactly 90° only when the inputs point at 45° and 135°, which are the eigenvectors of AᵀA. There the outputs are also the long and short axes of the ellipse.</p>
+  </div>
+  <h3>Step 3. The stretch</h3>
+<pre>(length of A vᵢ)² = vᵢᵀ (AᵀA) vᵢ = λᵢ        so        σᵢ = √λᵢ</pre>
+  <h3>Step 4. Name the output directions</h3>
+<pre>A vᵢ = σᵢ uᵢ</pre>
+  <p class="why"><b>Why this is allowed:</b> any vector is its length times a unit vector in its direction. σᵢ is the length of A vᵢ and uᵢ is its direction. The u's are perpendicular because step 1 made the outputs perpendicular.</p>
+  <h3>Step 5. Stack and rearrange</h3>
+<pre>A V = U Σ             (the equations A vᵢ = σᵢ uᵢ, side by side as columns)
+A = U Σ Vᵀ            (multiply on the right by Vᵀ; V Vᵀ = I)</pre>
+  <div class="demo">
+    <p class="dt">Visual proof 5. Rotate, stretch, rotate</p>
+    <canvas id="cvS" aria-label="A grid and circle going through three steps: rotate, stretch along the axes, rotate"></canvas>
+    <div class="ctl"><button class="btn" id="bS" type="button">▶ Play</button><input type="range" id="sS" min="0" max="3" step="0.01" value="3" aria-label="Step, from start to finished matrix"><output id="oS"></output></div>
+    <p class="say" id="mS"></p>
+    <div class="key"><span><span class="sw dash" style="border-color:var(--d1)"></span>v₁ line</span><span><span class="sw" style="border-color:var(--d1)"></span>where v₁ is now (ends as σ₁u₁)</span><span><span class="sw dash" style="border-color:var(--d2)"></span>v₂ line</span><span><span class="sw" style="border-color:var(--d2)"></span>where v₂ is now (ends as σ₂u₂)</span></div>
+  </div>
+  <div class="check">
+    <p><b>Check by hand, A = [3 0; 4 5].</b></p>
+<pre>v₁ = (1, 1)/√2      A v₁ = (3, 9)/√2  = √45 × (1, 3)/√10     σ₁ = √45,  u₁ = (1, 3)/√10
+v₂ = (1, −1)/√2     A v₂ = (3, −1)/√2 = √5  × (3, −1)/√10    σ₂ = √5,   u₂ = (3, −1)/√10
+
+u₁·u₂ = (3 − 3)/10 = 0                       still perpendicular
+σ₁² = 45,  σ₂² = 5                           the eigenvalues of AᵀA
+U Σ Vᵀ = [3 0; 4 5]                          multiplies back to A</pre>
+  </div>
+  <h3>What each part is</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Part</th><th>Holds</th><th>Also equal to</th></tr></thead>
+    <tbody>
+      <tr><td>V (its columns; the rows of Vᵀ)</td><td>input directions</td><td>eigenvectors of AᵀA</td></tr>
+      <tr><td>Σ (diagonal)</td><td>stretches σ, largest first</td><td>square roots of the eigenvalues of AᵀA</td></tr>
+      <tr><td>U (its columns)</td><td>output directions</td><td>eigenvectors of AAᵀ</td></tr>
+    </tbody>
+  </table></div>
+  <h3>The link back to our problem</h3>
+  <p>Section 3 said: p is the eigenvector of AᵀA with the smallest eigenvalue. The SVD says: the eigenvectors of AᵀA are the v's, and the eigenvalues are σ². So:</p>
+<pre>p = the v with the smallest σ = the last row of Vᵀ
+smallest possible length of A p = that smallest σ</pre>
+</section>
+
+<section>
+  <h2>8. The recipe, and code</h2>
+  <ol>
+    <li>Collect matched points: 6 or more for a camera (not all on one flat surface), 4 or more for a homography.</li>
+    <li>Shift and scale each set of points so its centre is at zero and its typical distance from the centre is about 1. Undo this on the result at the end. This keeps the columns of A at similar sizes, which matters a lot with pixel values in the hundreds.</li>
+    <li>Build A, two rows per match.</li>
+    <li>Take the SVD of A. The last row of Vᵀ is p.</li>
+    <li>Reshape p into 3 rows of 4 (camera) or 3 rows of 3 (homography).</li>
+    <li>Optional: polish by minimising the real pixel error, starting from this answer. If some matches may be wrong, wrap steps 3 to 5 in RANSAC.</li>
+  </ol>
+<pre>import numpy as np
+
+def calibrate(points_3d, points_2d):
+    rows = []
+    for (X, Y, Z), (u, v) in zip(points_3d, points_2d):
+        rows.append([X, Y, Z, 1, 0, 0, 0, 0, -u*X, -u*Y, -u*Z, -u])
+        rows.append([0, 0, 0, 0, X, Y, Z, 1, -v*X, -v*Y, -v*Z, -v])
+    A = np.array(rows, dtype=float)
+    U, S, Vt = np.linalg.svd(A)
+    return Vt[-1].reshape(3, 4)      # the v with the smallest sigma</pre>
+  <div class="check">
+    <p><b>A test run of this code</b> (8 made-up 3D points and a made-up camera, so the true P is known):</p>
+    <div class="tw"><table>
+      <thead><tr><th>Input</th><th>Smallest σ</th><th>Next σ</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>exact image points</td><td class="n">0 (to 14 digits)</td><td class="n">0.12</td><td>P recovered exactly, up to scale</td></tr>
+        <tr><td>image points with 0.5 pixel noise</td><td class="n">0.003</td><td class="n">0.12</td><td>average error 0.4 pixels</td></tr>
+      </tbody>
+    </table></div>
+    <p>One σ far below the others means there is one clear answer. Two tiny σ's mean the points do not pin the matrix down (for example, all points on one flat surface).</p>
+  </div>
+</section>
+
+<section>
+  <h2>9. Practice</h2>
+  <details><summary>1. Why is the constraint "length of p = 1" allowed?</summary><p>Because P and any multiple of P describe the same camera: the multiple cancels in u = a/c and v = b/c. So fixing the length removes nothing real, and it rules out the useless answer p = 0.</p></details>
+  <details><summary>2. For A = [2 0; 0 1], find the unit vector p that makes the length of A p smallest.</summary><p>AᵀA = [4 0; 0 1], with eigenvalues 4 and 1. The smallest is 1, with eigenvector (0, 1). So p = (0, 1), and the length of A p is √1 = 1. Check: for p = (1, 0) the length is 2, which is larger.</p></details>
+  <details><summary>3. Show that A v₁ and A v₂ are perpendicular when v₁, v₂ are eigenvectors of AᵀA.</summary><p>(A v₁)·(A v₂) = v₁ᵀ(AᵀA)v₂ = v₁ᵀ(λ₂v₂) = λ₂(v₁·v₂) = 0, because eigenvectors of a symmetric matrix are perpendicular.</p></details>
+  <details><summary>4. Show that Mₖ₊₁ = RQ has the same eigenvalues as Mₖ = QR.</summary><p>R = QᵀMₖ, so RQ = QᵀMₖQ. If Mₖx = λx, then (QᵀMₖQ)(Qᵀx) = QᵀMₖx = λ(Qᵀx). So λ is also an eigenvalue of RQ, with eigenvector Qᵀx.</p></details>
+  <details><summary>5. Why does power iteration alone not solve the calibration problem?</summary><p>It finds the eigenvector with the largest eigenvalue. We need the one with the smallest. (Running it on the inverse of the matrix would find the smallest, which is called inverse iteration, but a full eigenvector or SVD routine is the usual tool.)</p></details>
+  <details><summary>6. Do one power iteration step for M = [2 1; 1 3] starting from (0, 1).</summary><p>M(0, 1) = (1, 3). Its length is √10, so the rescaled vector is (0.316, 0.949). The estimate of the eigenvalue is x·(Mx) = 0.316×(2×0.316 + 0.949) + 0.949×(0.316 + 3×0.949) = 0.5 + 3.0 = 3.5.</p></details>
+  <details><summary>7. The smallest two singular values of A come out as 0.002 and 0.003. What does that tell you?</summary><p>Two directions make A p nearly zero, so the data does not single out one answer. The points are in a bad layout (for a camera, nearly all on one flat surface; for a homography, three points nearly on one line) or there are too few of them.</p></details>
+</section>
+
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const rot = t => [Math.cos(t), -Math.sin(t), Math.sin(t), Math.cos(t)];
+const mul = (A,B) => [A[0]*B[0]+A[1]*B[2], A[0]*B[1]+A[1]*B[3], A[2]*B[0]+A[3]*B[2], A[2]*B[1]+A[3]*B[3]];
+const app = (M,p) => [M[0]*p[0]+M[1]*p[1], M[2]*p[0]+M[3]*p[1]];
+const rad = d => d*Math.PI/180, deg = r => r*180/Math.PI, clamp = (x,a,b) => Math.max(a,Math.min(b,x));
+const fmt = (x,n=2) => (Math.abs(x) < 0.5*Math.pow(10,-n) ? 0 : x).toFixed(n).replace('-','−');
+const circle = (r=1) => Array.from({length:121}, (_,i) => [r*Math.cos(i/60*Math.PI), r*Math.sin(i/60*Math.PI)]);
+
+function stage(cv, ext){
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth || 300, px = Math.round(w*dpr);
+  if (cv.width !== px){ cv.width = px; cv.height = px; }
+  const c = cv.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,w,w);
+  const k = w/(2*ext), X = x => w/2+x*k, Y = y => w/2-y*k;
+  const S = { c, ext,
+    line(p,q,col,wd=1.5,dash,al=1){ c.save(); c.globalAlpha = al; c.strokeStyle = col; c.lineWidth = wd; c.lineCap = 'round'; c.setLineDash(dash||[]); c.beginPath(); c.moveTo(X(p[0]),Y(p[1])); c.lineTo(X(q[0]),Y(q[1])); c.stroke(); c.restore(); },
+    path(pts,col,wd=1.5,fill,dash,al=1){ c.save(); c.beginPath(); pts.forEach((p,i) => i ? c.lineTo(X(p[0]),Y(p[1])) : c.moveTo(X(p[0]),Y(p[1])));
+      if (fill){ c.globalAlpha = .55; c.fillStyle = fill; c.fill(); } c.globalAlpha = al; c.strokeStyle = col; c.lineWidth = wd; c.setLineDash(dash||[]); c.stroke(); c.restore(); },
+    dot(p,col,r=4.5){ c.fillStyle = col; c.beginPath(); c.arc(X(p[0]),Y(p[1]),r,0,2*Math.PI); c.fill(); },
+    arrow(p,q,col,wd=3,label){ const x0 = X(p[0]), y0 = Y(p[1]), x1 = X(q[0]), y1 = Y(q[1]), L = Math.hypot(x1-x0,y1-y0);
+      c.save(); c.strokeStyle = col; c.fillStyle = col; c.lineWidth = wd; c.lineCap = 'round'; c.beginPath(); c.moveTo(x0,y0); c.lineTo(x1,y1); c.stroke();
+      if (L > 7){ const a = Math.atan2(y1-y0,x1-x0), h = 6+wd*1.5; c.beginPath(); c.moveTo(x1,y1); c.lineTo(x1-h*Math.cos(a-.42),y1-h*Math.sin(a-.42)); c.lineTo(x1-h*Math.cos(a+.42),y1-h*Math.sin(a+.42)); c.closePath(); c.fill();
+        if (label){ c.font = '600 13px "IBM Plex Sans", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(label, x1+15*Math.cos(a), y1+15*Math.sin(a)); } } c.restore(); },
+    axes(step=1){ const col = css('--line'); for (let i = -Math.ceil(ext); i <= Math.ceil(ext); i++){ if (i % step) continue; S.line([i,-ext],[i,ext],col,1,null,.7); S.line([-ext,i],[ext,i],col,1,null,.7); }
+      S.line([-ext,0],[ext,0],css('--muted'),1); S.line([0,-ext],[0,ext],css('--muted'),1); } };
+  return S;
+}
+const far = (v,L) => [[-v[0]*L,-v[1]*L],[v[0]*L,v[1]*L]];
+
+function drawL(){
+  const ink = css('--ink'), mut = css('--muted'), blue = css('--d1'), brown = css('--d2'), green = css('--d3');
+  const S = stage($('cvL'), 2.1); S.axes();
+  const th = rad(+$('sL').value), p = [Math.cos(th), Math.sin(th)], M = [25,20,20,25], r = Math.SQRT1_2;
+  const cont = c => circle().map(([x,y]) => { const a = Math.sqrt(c/45)*x, b = Math.sqrt(c/5)*y; return [a*r+b*r, a*r-b*r]; });
+  [5,12,20,30,45].forEach(c => S.path(cont(c), mut, 1, null, null, .6));
+  const Mp = app(M,p), f = p[0]*Mp[0]+p[1]*Mp[1], t = [-p[1],p[0]], g = [2*Mp[0],2*Mp[1]], tc = g[0]*t[0]+g[1]*t[1], sc = 0.011;
+  S.path(cont(f), blue, 2.5, null, [6,5]); S.path(circle(), ink, 2.5);
+  S.arrow(p,[p[0]*1.5,p[1]*1.5],green,3); S.arrow(p,[p[0]+g[0]*sc,p[1]+g[1]*sc],blue,3); S.arrow(p,[p[0]+t[0]*tc*sc,p[1]+t[1]*tc*sc],brown,3); S.dot(p,ink,5);
+  $('oL').textContent = fmt(+$('sL').value,0)+'°'; $('rL1').textContent = fmt(f); $('rL2').textContent = fmt(tc);
+  $('mL').textContent = Math.abs(tc) < 1.5 ? (f < 25 ? 'The arrows line up and the brown arrow is gone. The contour only touches the circle. This is the lowest point: cost 5, at p = ±(1, −1)/√2.' : 'The arrows line up here too, but this is the highest point: cost 45, at p = ±(1, 1)/√2. The rule finds both, so we compare and keep the smallest.')
+    : 'The arrows do not line up. The brown arrow shows the cost still changes along the circle, so slide ' + (tc > 0 ? 'clockwise' : 'counter-clockwise') + ' to go lower.';
+}
+
+const E1 = [0.525731,0.850651], E2 = [-0.850651,0.525731], L1 = 3.618034, L2 = 1.381966;
+function powerVec(k){ const a = E1[0]*Math.pow(L1,k), b = E2[0]*Math.pow(L2,k), n = Math.hypot(a,b); return { x:[(a*E1[0]+b*E2[0])/n,(a*E1[1]+b*E2[1])/n], s1:a*a/(n*n), ray:(a*a*L1+b*b*L2)/(n*n) }; }
+function drawP(){
+  const ink = css('--ink'), blue = css('--d1'), brown = css('--d2');
+  const S = stage($('cvP'), 1.45); S.axes(); const k = +$('sP').value, v = powerVec(k);
+  S.path(circle(), ink, 1, null, null, .5); S.line(...far(E1,3),blue,2,[7,6]); S.line(...far(E2,3),brown,2,[7,6]);
+  for (let j = 0; j < k; j++){ const g = powerVec(j).x; S.line([0,0],g,ink,1.5,null,.3); S.dot(g,ink,3); }
+  S.arrow([0,0],v.x,ink,4);
+  $('oP').textContent = 'step '+fmt(k,1); $('barP1').style.width = (v.s1*100).toFixed(1)+'%'; $('barP2').style.width = ((1-v.s1)*100).toFixed(1)+'%';
+  $('rP1').textContent = '('+fmt(v.x[0],3)+', '+fmt(v.x[1],3)+')'; $('rP2').textContent = fmt(v.ray,3);
+}
+
+function drawQ(){
+  const ink = css('--ink'), mut = css('--muted'), blue = css('--d1'), brown = css('--d2'), M = [2,1,1,3];
+  const S = stage($('cvQ'), 4.2); S.axes(); const k = +$('sQ').value, q1 = powerVec(k).x, q2 = [-q1[1],q1[0]], Q = [q1[0],q2[0],q1[1],q2[1]];
+  const B = mul([Q[0],Q[2],Q[1],Q[3]], mul(M,Q));
+  S.path(circle().map(p => app(M,p)), ink, 1.5, css('--tint')); S.line(...far(E1,9),mut,1.5,[7,6]); S.line(...far(E2,9),mut,1.5,[7,6]);
+  S.arrow([0,0],app(M,q1),blue,3); S.arrow([0,0],app(M,q2),brown,3);
+  S.arrow([0,0],[q1[0]*1.7,q1[1]*1.7],ink,3.5,'1'); S.arrow([0,0],[q2[0]*1.7,q2[1]*1.7],ink,3.5,'2');
+  $('oQ').textContent = 'step '+fmt(k,1); $('rQ1').textContent = '['+fmt(B[0])+' '+fmt(B[1])+'; '+fmt(B[2])+' '+fmt(B[3])+']'; $('rQ2').textContent = fmt(B[2],3);
+  $('mQ').textContent = Math.abs(B[2]) < 0.01 ? 'The axes sit on the eigenvector lines. M sends each axis along itself, so the matrix is diagonal and shows 3.618 and 1.382.' : 'The axes have turned ' + fmt(deg(Math.atan2(q1[1],q1[0])),1) + '° in total (the eigenvector is at 58.3°). The blue arrow still leans away from axis 1, and that lean is the leak.';
+}
+
+function drawT(){
+  const ink = css('--ink'), blue = css('--d1'), brown = css('--d2'), A = [3,0,4,5];
+  const ph = rad(+$('sT').value), x = [Math.cos(ph),Math.sin(ph)], y = [-Math.sin(ph),Math.cos(ph)], ax = app(A,x), ay = app(A,y);
+  const S1 = stage($('cvT1'), 1.5); S1.axes(); S1.path(circle(), ink, 1.5); S1.arrow([0,0],x,blue,3.5,'x'); S1.arrow([0,0],y,brown,3.5,'y');
+  const S2 = stage($('cvT2'), 8); S2.axes(2); S2.path(circle().map(p => app(A,p)), ink, 1.5, css('--tint')); S2.arrow([0,0],ax,blue,3.5,'Ax'); S2.arrow([0,0],ay,brown,3.5,'Ay');
+  const dot = ax[0]*ay[0]+ax[1]*ay[1], ang = deg(Math.acos(clamp(dot/(Math.hypot(...ax)*Math.hypot(...ay)),-1,1)));
+  $('oT').textContent = fmt(+$('sT').value,0)+'°'; $('rT1').textContent = fmt(ang,1)+'°'; $('rT2').textContent = fmt(dot);
+  $('mT').textContent = Math.abs(dot) < 0.6 ? 'Still perpendicular after A. These inputs are v₁ and v₂, the eigenvectors of AᵀA, and the outputs have lengths 6.71 and 2.24: the singular values.' : 'Not perpendicular any more. The dot product of the outputs, xᵀ(AᵀA)y, is not 0, so this pair is not the special one.';
+}
+
+function drawS(){
+  const ink = css('--ink'), blue = css('--d1'), brown = css('--d2'), tv = Math.PI/4, tu = Math.atan2(9,3), s1 = Math.sqrt(45), s2 = Math.sqrt(5);
+  const s = +$('sS').value, t1 = clamp(s,0,1), t2 = clamp(s-1,0,1), t3 = clamp(s-2,0,1);
+  const M = mul(rot(tu*t3), mul([1+(s1-1)*t2,0,0,1+(s2-1)*t2], rot(-tv*t1)));
+  const S = stage($('cvS'), 8); S.axes(2);
+  for (let i = -24; i <= 24; i += 1){ S.line(app(M,[i,-24]),app(M,[i,24]),ink,1,null,.14); S.line(app(M,[-24,i]),app(M,[24,i]),ink,1,null,.14); }
+  S.path(circle().map(p => app(M,p)), ink, 1.5, css('--tint'));
+  const v1 = [Math.SQRT1_2,Math.SQRT1_2], v2 = [Math.SQRT1_2,-Math.SQRT1_2];
+  S.line(...far(v1,14),blue,1.5,[7,6]); S.line(...far(v2,14),brown,1.5,[7,6]); S.arrow([0,0],app(M,v1),blue,3.5,'1'); S.arrow([0,0],app(M,v2),brown,3.5,'2');
+  $('oS').textContent = s < 0.005 ? 'start' : 'step '+Math.min(3,Math.ceil(s-1e-9));
+  $('mS').textContent = s < 0.005 ? 'Start: nothing has moved. The dashed lines are v₁ and v₂.' : s <= 1 ? 'Step 1, Vᵀ: rotate by −45°. The v\'s swing onto the x and y axes.' : s <= 2 ? 'Step 2, Σ: stretch ×6.71 along x and ×2.24 along y. Nothing turns in this step.' : 'Step 3, U: rotate by +71.6°. The axes are carried onto u₁ and u₂. The arrows end as σ₁u₁ and σ₂u₂, still at 90°, and the grid is now exactly what A = [3 0; 4 5] does.';
+}
+
+const demos = [['L',9000,drawL],['P',6000,drawP],['Q',7000,drawQ],['T',8000,drawT],['S',6500,drawS]];
+function start(saved){
+  demos.forEach(([n,dur,draw]) => {
+    const sl = $('s'+n), btn = $('b'+n); let raf = 0;
+    if (saved && saved[n] != null) sl.value = saved[n];
+    sl.addEventListener('input', () => { cancelAnimationFrame(raf); draw(); });
+    btn.addEventListener('click', () => { cancelAnimationFrame(raf);
+      const a = +sl.min, b = +sl.max, s0 = +sl.value >= b-1e-9 ? a : +sl.value, t0 = performance.now(), d = dur*(b-s0)/(b-a);
+      const tick = t => { const p = Math.min(1,(t-t0)/d); sl.value = s0+(b-s0)*p; draw(); if (p < 1) raf = requestAnimationFrame(tick); };
+      raf = requestAnimationFrame(tick); });
+  });
+  const all = () => demos.forEach(d => d[2]());
+  window.claude?.hot?.snapshot?.(() => Object.fromEntries(demos.map(([n]) => [n, +$('s'+n).value])));
+  new ResizeObserver(all).observe(document.querySelector('main')); document.fonts?.ready?.then(all); all();
+}
+if (window.claude?.hot?.ready) window.claude.hot.ready(d => start(d)); else start(window.claude?.hot?.data ?? null);
+</script>
+</body>
+</html>
